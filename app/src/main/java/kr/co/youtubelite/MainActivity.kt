@@ -5,7 +5,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.*
 import android.content.res.Configuration
-import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
@@ -19,6 +19,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var videoList: RecyclerView
     private val favoriteVideos = LinkedHashMap<String, Video>()
     private var showingFavorites = false
+    private var showingSubscriptions = false
+    private val subscribedChannels = LinkedHashMap<String, String>()
     private var refreshAfterPlayer = false
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,9 +42,12 @@ class MainActivity : AppCompatActivity() {
                         .putExtra("title", video.title)
                 )
             },
-            favoriteClick = { video -> toggleFavorite(video) }
+            favoriteClick = { video -> toggleFavorite(video) },
+            subscribeClick = { video -> toggleSubscription(video) }
         )
         adapter.setFavorites(favoriteVideos.keys)
+        loadSavedSubscriptions()
+        adapter.setSubscriptions(subscribedChannels.keys)
         val prefs = getSharedPreferences("display_settings", MODE_PRIVATE)
         applyDisplaySettings(
             prefs.getFloat("font_scale", 1.20f),
@@ -63,6 +68,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.cookingChip).setOnClickListener { searchVideos("한국 요리 레시피") }
         findViewById<Button>(R.id.travelChip).setOnClickListener { searchVideos("국내 여행 명소") }
         retryButton.setOnClickListener { loadPopular() }
+        findViewById<Button>(R.id.tabHome).setOnClickListener { showingSubscriptions = false; showingFavorites = false; loadPopular() }
+        findViewById<Button>(R.id.tabShorts).setOnClickListener { loadShortsTab() }
+        findViewById<Button>(R.id.tabSubscriptions).setOnClickListener { showSubscriptions() }
 
         if (savedInstanceState != null) {
             val ids = savedInstanceState.getStringArrayList("video_ids").orEmpty()
@@ -89,7 +97,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (refreshAfterPlayer && ::adapter.isInitialized && !showingFavorites) {
+        if (refreshAfterPlayer && ::adapter.isInitialized && !showingFavorites && !showingSubscriptions) {
             refreshAfterPlayer = false
             loadPopular()
         }
@@ -102,6 +110,90 @@ class MainActivity : AppCompatActivity() {
         outState.putStringArrayList("video_titles", ArrayList(items.map { it.title }))
         outState.putStringArrayList("video_thumbs", ArrayList(items.map { it.thumbnail }))
         outState.putString("list_heading", statusText.text.toString().substringBefore(" ·"))
+    }
+
+    private fun loadSavedSubscriptions() {
+        subscribedChannels.clear()
+        val prefs = getSharedPreferences("local_subscriptions", MODE_PRIVATE)
+        val raw = prefs.getString("channels", "[]")
+        try {
+            val array = org.json.JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                val id = item.optString("id")
+                val title = item.optString("title")
+                if (id.matches(Regex("UC[A-Za-z0-9_-]{20,}"))) subscribedChannels[id] = title.ifBlank { "구독 채널" }
+            }
+        } catch (_: Exception) { subscribedChannels.clear() }
+    }
+
+    private fun persistSubscriptions() {
+        val array = org.json.JSONArray()
+        subscribedChannels.forEach { (id, title) ->
+            array.put(org.json.JSONObject().put("id", id).put("title", title))
+        }
+        getSharedPreferences("local_subscriptions", MODE_PRIVATE).edit()
+            .putString("channels", array.toString()).apply()
+        adapter.setSubscriptions(subscribedChannels.keys)
+    }
+
+    private fun toggleSubscription(video: Video) {
+        if (video.channelId.isBlank()) {
+            showNotice("이 영상은 채널 정보를 확인할 수 없어 구독할 수 없습니다.")
+            return
+        }
+        if (subscribedChannels.containsKey(video.channelId)) {
+            subscribedChannels.remove(video.channelId)
+            showNotice("채널 구독을 취소했습니다.")
+        } else {
+            subscribedChannels[video.channelId] = video.channelTitle.ifBlank { "구독 채널" }
+            showNotice("${subscribedChannels[video.channelId]} 채널을 구독했습니다.")
+        }
+        persistSubscriptions()
+        if (showingSubscriptions) showSubscriptions()
+    }
+
+    private fun showSubscriptions() {
+        showingSubscriptions = true
+        showingFavorites = false
+        if (subscribedChannels.isEmpty()) {
+            adapter.submit(emptyList())
+            showContentState(0, "구독한 채널")
+            showNotice("영상의 구독 버튼을 눌러 채널을 추가하세요.")
+            return
+        }
+        showLoading("구독 채널의 새 영상을 확인하는 중…")
+        feed.subscribed(subscribedChannels.keys.toList(),
+            { videos ->
+                adapter.submitHome(videos)
+                showContentState(videos.size, "구독 채널 영상")
+            },
+            { message -> showError(message) }
+        )
+    }
+
+    private fun loadShortsTab() {
+        showingSubscriptions = false
+        showingFavorites = false
+        val cached = FeedCache.read(this)
+        if (cached.isNotEmpty()) {
+            adapter.submitShortsOnly(cached)
+            showContentState(cached.count { it.title.contains("shorts", true) || it.title.contains("쇼츠") || it.title.contains("#쇼츠") }, "쇼츠")
+        }
+        showLoading("짧은 영상 표시를 확인하는 중…")
+        feed.popular(
+            { videos ->
+                FeedCache.write(this, videos)
+                adapter.submitShortsOnly(videos)
+                val count = videos.count { it.title.contains("shorts", true) || it.title.contains("쇼츠") || it.title.contains("#쇼츠") }
+                showContentState(count, "쇼츠")
+                if (count == 0) statusText.text = "RSS에서 쇼츠로 표시된 영상이 아직 없습니다."
+            },
+            { message ->
+                if (cached.isEmpty()) showError(message)
+                else statusText.text = "저장된 영상에서 쇼츠를 확인할 수 없습니다."
+            }
+        )
     }
 
     private fun loadSavedFavorites() {
@@ -156,35 +248,65 @@ class MainActivity : AppCompatActivity() {
     private fun loadPopular() {
         showingFavorites = false
         val topic = RecommendationStore.topTopic(this)
-        showLoading(if (topic == null) "한국 인기 영상을 불러오는 중…" else "시청 취향에 맞는 영상을 찾는 중…")
+        val cached = FeedCache.read(this)
+        if (cached.isNotEmpty()) {
+            showHomeVideos(cached, topic, fromCache = true)
+            statusText.text = "저장된 영상 표시 중 · 새 영상 확인 중…"
+            progress.visibility = View.VISIBLE
+            retryButton.visibility = View.GONE
+        } else {
+            showLoading(if (topic == null) "한국 뉴스·영상을 불러오는 중…" else "시청 취향에 맞는 영상을 찾는 중…")
+        }
         feed.popular(
             { popular ->
-                if (topic == null) {
-                    val fresh = RecommendationStore.unseenVideos(this, popular).ifEmpty { popular }
-                    val priority = fresh.filter { RecommendationStore.isNewsOrPolitics(it.title) }
-                    val rest = fresh.filterNot { RecommendationStore.isNewsOrPolitics(it.title) }
-                    val ordered = (priority + rest).distinctBy { it.id }.take(30)
-                    adapter.submit(ordered)
-                    showContentState(ordered.size, if (priority.isNotEmpty()) "정치·뉴스 우선 추천" else "한국 영상 추천")
-                } else {
-                    feed.search(RecommendationStore.queryFor(topic),
-                        { personalized ->
-                            val freshPersonal = RecommendationStore.unseenVideos(this, personalized)
-                            val freshPopular = RecommendationStore.unseenVideos(this, popular)
-                            val merged = (freshPersonal + freshPopular).distinctBy { it.id }.take(30)
-                            adapter.submit(if (merged.isEmpty()) popular else merged)
-                            showContentState(merged.size, "내 취향 추천 · $topic")
-                        },
-                        { _ ->
-                            val fresh = RecommendationStore.unseenVideos(this, popular)
-                            adapter.submit(if (fresh.isEmpty()) popular else fresh)
-                            showContentState(popular.size, "한국 인기 영상")
-                        }
-                    )
-                }
+                FeedCache.write(this, popular)
+                showHomeVideos(popular, topic, fromCache = false)
             },
-            { message -> showError(message) }
+            { message ->
+                if (cached.isNotEmpty()) {
+                    progress.visibility = View.GONE
+                    retryButton.visibility = View.VISIBLE
+                    statusText.text = "저장된 영상 ${cached.size}개 · 인터넷 연결 후 새 영상 갱신"
+                } else showError(message)
+            }
         )
+    }
+
+    private fun showHomeVideos(popular: List<Video>, topic: String?, fromCache: Boolean) {
+        if (fromCache) {
+            val fresh = RecommendationStore.unseenVideos(this, popular).ifEmpty { popular }
+            val priority = fresh.filter { RecommendationStore.isNewsOrPolitics(it.title) }
+            val rest = fresh.filterNot { RecommendationStore.isNewsOrPolitics(it.title) }
+            val ordered = (priority + rest).distinctBy { it.id }.take(30)
+            adapter.submitHome(ordered)
+            showContentState(ordered.size, "저장된 한국 영상")
+            statusText.text = "저장된 영상 표시 · 새 영상 갱신 중…"
+            return
+        }
+        if (topic == null) {
+            val fresh = RecommendationStore.unseenVideos(this, popular).ifEmpty { popular }
+            val priority = fresh.filter { RecommendationStore.isNewsOrPolitics(it.title) }
+            val rest = fresh.filterNot { RecommendationStore.isNewsOrPolitics(it.title) }
+            val ordered = (priority + rest).distinctBy { it.id }.take(30)
+            adapter.submitHome(ordered)
+            showContentState(ordered.size, if (priority.isNotEmpty()) "정치·뉴스 우선 추천" else "한국 영상 추천")
+        } else {
+            feed.search(RecommendationStore.queryFor(topic),
+                { personalized ->
+                    val freshPersonal = RecommendationStore.unseenVideos(this, personalized)
+                    val freshPopular = RecommendationStore.unseenVideos(this, popular)
+                    val merged = (freshPersonal + freshPopular).distinctBy { it.id }.take(30)
+                    adapter.submitHome(if (merged.isEmpty()) popular else merged)
+                    showContentState(if (merged.isEmpty()) popular.size else merged.size, "내 취향 추천 · $topic")
+                },
+                { _ ->
+                    val fresh = RecommendationStore.unseenVideos(this, popular)
+                    adapter.submitHome(if (fresh.isEmpty()) popular else fresh)
+                    showContentState(if (fresh.isEmpty()) popular.size else fresh.size, "한국 인기 영상")
+                }
+            )
+        }
+        if (fromCache) statusText.text = "저장된 영상 표시 · 새 영상 갱신 중…"
     }
 
     private fun searchVideos(query: String) {
@@ -409,17 +531,19 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.statusBar).setBackgroundColor(surface)
         findViewById<TextView>(R.id.appTitle).setTextColor(if (highContrast) android.graphics.Color.BLACK else android.graphics.Color.rgb(220, 0, 35))
         statusText.setTextColor(primaryText)
-        findViewById<TextView>(R.id.bottomNavigation).apply {
-            text = "로그인 없이 사용 · 시청 취향은 이 태블릿에만 저장됩니다"
-            setTextColor(primaryText)
-            setBackgroundColor(android.graphics.Color.WHITE)
+        findViewById<View>(R.id.bottomNavigation).setBackgroundColor(android.graphics.Color.WHITE)
+        listOf(R.id.tabHome, R.id.tabShorts, R.id.tabSubscriptions).forEach { id ->
+            findViewById<Button>(id).apply {
+                setTextColor(primaryText)
+                textSize = 14f * fontScale
+                minHeight = dp((56f * fontScale).toInt().coerceAtLeast(56))
+            }
         }
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val useTwoColumns = isLandscape && fontScale <= 1.1f && thumbnailScale <= 1.1f
         val desiredSpanCount = if (useTwoColumns) 2 else 1
-        val currentManager = videoList.layoutManager
-        if (currentManager !is GridLayoutManager || currentManager.spanCount != desiredSpanCount) {
-            videoList.layoutManager = GridLayoutManager(this, desiredSpanCount)
+        if (videoList.layoutManager !is LinearLayoutManager || (videoList.layoutManager as? LinearLayoutManager)?.orientation != RecyclerView.VERTICAL) {
+            videoList.layoutManager = LinearLayoutManager(this, RecyclerView.VERTICAL, false)
         }
         statusText.textSize = 14f * fontScale
         retryButton.textSize = 14f * fontScale
@@ -432,7 +556,6 @@ class MainActivity : AppCompatActivity() {
         listOf(R.id.newsChip, R.id.politicsChip, R.id.musicChip, R.id.cookingChip, R.id.travelChip).forEach {
             findViewById<Button>(it).textSize = 14f * fontScale
         }
-        findViewById<TextView>(R.id.bottomNavigation).textSize = 14f * fontScale
 
         val buttonHeight = dp((52f * fontScale).toInt().coerceAtLeast(52))
         listOf(R.id.homeChip, R.id.savedChip, R.id.newsChip, R.id.politicsChip, R.id.musicChip, R.id.cookingChip, R.id.travelChip).forEach { id ->

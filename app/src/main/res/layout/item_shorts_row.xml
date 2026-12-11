@@ -1,0 +1,4 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="14dp" android:paddingBottom="14dp" android:background="#F4F4F4">
+<TextView android:id="@+id/shortsHeading" android:text="짧은 영상" android:textStyle="bold" android:textSize="18sp" android:textColor="#222222" android:paddingStart="12dp" android:paddingBottom="8dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+<androidx.recyclerview.widget.RecyclerView android:id="@+id/shortsList" android:layout_width="match_parent" android:layout_height="wrap_content" android:clipToPadding="false" android:paddingStart="8dp" android:paddingEnd="8dp"/>
+</LinearLayout>

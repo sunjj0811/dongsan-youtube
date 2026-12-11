@@ -199,16 +199,42 @@
         android:layout_height="0dp"
         android:layout_weight="1" />
 
-    <TextView
+    <LinearLayout
         android:id="@+id/bottomNavigation"
-        android:text="로그인 없이 사용 · 시청 취향은 이 태블릿에만 저장됩니다"
-        android:textSize="14sp"
-        android:maxLines="2"
-        android:textColor="#555555"
+        android:orientation="horizontal"
         android:gravity="center"
         android:background="#FFFFFF"
         android:layout_width="match_parent"
-        android:minHeight="56dp"
         android:layout_height="wrap_content"
-        android:padding="8dp" />
+        android:minHeight="64dp"
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp">
+        <Button
+            android:id="@+id/tabHome"
+            android:text="⌂  홈"
+            android:textAllCaps="false"
+            android:textSize="14sp"
+            android:minHeight="56dp"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content" />
+        <Button
+            android:id="@+id/tabShorts"
+            android:text="▶  쇼츠"
+            android:textAllCaps="false"
+            android:textSize="14sp"
+            android:minHeight="56dp"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content" />
+        <Button
+            android:id="@+id/tabSubscriptions"
+            android:text="▤  구독"
+            android:textAllCaps="false"
+            android:textSize="14sp"
+            android:minHeight="56dp"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
 </LinearLayout>

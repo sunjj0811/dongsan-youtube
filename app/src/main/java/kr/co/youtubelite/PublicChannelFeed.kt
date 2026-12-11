@@ -7,94 +7,180 @@ import org.xmlpull.v1.XmlPullParserFactory
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
-/** YouTube 공개 채널 RSS를 이용합니다. API 키와 Google 로그인이 필요 없습니다. */
+/**
+ * 공개 YouTube 채널 RSS를 읽습니다.
+ * XML 네임스페이스(yt:, media:)가 붙은 태그도 로컬 이름으로 처리합니다.
+ */
 class PublicChannelFeed {
     private val executor = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
 
-    // 공식/공개 채널 RSS. 새 영상은 채널이 공개하는 범위에서 자동 갱신됩니다.
     private val channels = listOf(
         "UC3m0s5XAQydCtbLHc8j1Uog", // KBS 한국방송
-        "UCiwQRG2sCcfjKkgxMEdJGPg", // MBC 엠뚜루마뚜루
-        "UCFw4M1BJYYdN1YtS8SzlDzg", // KBS 걸어서 세계속으로
-        "UCAoj1O_pb7N12tFtzwGu21w", // KBS 동물의 왕국
-        "UCiV4_cGVt-t-j6jMQ7RCrXw", // KBS 생로병사의 비밀
-        "UCoxT1kQSLq564FwpK473w-g", // KBS 크랩
+        "UCiwQRG2sCcfjKkgxMEdJGPg", // MBC
+        "UCFw4M1BJYYdN1YtS8SzlDzg", // KBS 교양
+        "UCAoj1O_pb7N12tFtzwGu21w", // KBS 동물
+        "UCiV4_cGVt-t-j6jMQ7RCrXw", // KBS 건강
+        "UCoxT1kQSLq564FwpK473w-g"  // KBS 크랩
     ).distinct()
 
-    fun popular(done: (List<Video>) -> Unit, fail: (String) -> Unit) = fetch(channels, done, fail)
+    private fun channelTitle(id: String): String = when (id) {
+        "UC3m0s5XAQydCtbLHc8j1Uog" -> "KBS 한국방송"
+        "UCiwQRG2sCcfjKkgxMEdJGPg" -> "MBC"
+        "UCFw4M1BJYYdN1YtS8SzlDzg" -> "KBS 교양"
+        "UCAoj1O_pb7N12tFtzwGu21w" -> "KBS 동물"
+        "UCiV4_cGVt-t-j6jMQ7RCrXw" -> "KBS 건강"
+        "UCoxT1kQSLq564FwpK473w-g" -> "KBS 크랩"
+        else -> "구독 채널"
+    }
+
+    fun popular(done: (List<Video>) -> Unit, fail: (String) -> Unit) {
+        fetch(channels, done, fail)
+    }
+
+
+    fun subscribed(channelIds: List<String>, done: (List<Video>) -> Unit, fail: (String) -> Unit) {
+        val valid = channelIds.filter { it.matches(Regex("UC[A-Za-z0-9_-]{20,}")) }.distinct()
+        if (valid.isEmpty()) {
+            done(emptyList())
+            return
+        }
+        fetch(valid, done, fail)
+    }
 
     fun search(query: String, done: (List<Video>) -> Unit, fail: (String) -> Unit) {
         val words = when {
-            query.contains("음악") || query.contains("트로트") -> listOf("노래", "가수", "트로트", "음악", "가요", "공연", "콘서트")
-            query.contains("요리") -> listOf("요리", "레시피", "반찬", "김치", "음식", "먹방")
-            query.contains("여행") -> listOf("여행", "세계", "풍경", "관광", "명소", "걸어서")
-            query.contains("생활") || query.contains("건강") -> listOf("건강", "운동", "생활", "정보", "생로병사", "방법")
-            query.contains("정치") || query.contains("시사") -> listOf("정치", "국회", "대통령", "정당", "선거", "여야", "정책", "시사", "토론", "정부")
-            query.contains("뉴스") -> listOf("뉴스", "이슈", "시사", "속보", "오늘", "사회", "경제")
+            query.contains("음악") || query.contains("트로트") ->
+                listOf("노래", "가수", "트로트", "음악", "가요", "공연", "콘서트")
+            query.contains("요리") ->
+                listOf("요리", "레시피", "반찬", "김치", "음식", "먹방")
+            query.contains("여행") ->
+                listOf("여행", "세계", "풍경", "관광", "명소", "걸어서")
+            query.contains("생활") || query.contains("건강") ->
+                listOf("건강", "운동", "생활", "정보", "생로병사", "방법")
+            query.contains("정치") || query.contains("시사") ->
+                listOf("정치", "국회", "대통령", "정당", "선거", "여야", "정책", "시사", "토론", "정부")
+            query.contains("뉴스") ->
+                listOf("뉴스", "이슈", "시사", "속보", "오늘", "사회", "경제")
             else -> query.trim().split(Regex("\\s+")).filter { it.length >= 2 }
         }
         fetch(channels, { all ->
-            val matched = all.filter { v -> words.any { v.title.contains(it, true) } }
-            done(if (matched.isNotEmpty()) matched else all)
+            val matched = all.filter { video -> words.any { video.title.contains(it, true) } }
+            done(matched.ifEmpty { all })
         }, fail)
     }
 
     private fun fetch(ids: List<String>, done: (List<Video>) -> Unit, fail: (String) -> Unit) {
         executor.execute {
+            val results = java.util.Collections.synchronizedList(mutableListOf<Video>())
+            val errors = java.util.Collections.synchronizedList(mutableListOf<String>())
+            val workers = Executors.newFixedThreadPool(3)
             try {
-                val result = LinkedHashMap<String, Video>()
-                var successes = 0
-                ids.forEach { id ->
-                    try {
-                        readFeed(id).forEach { result[it.id] = it }
-                        successes++
-                    } catch (_: Exception) { }
+                val tasks = ids.map { id ->
+                    workers.submit {
+                        try {
+                            results.addAll(readFeed(id))
+                        } catch (e: Exception) {
+                            errors.add("${id.take(8)}: ${e.javaClass.simpleName}")
+                        }
+                    }
                 }
-                val videos = result.values.toList()
+                tasks.forEach { it.get(18, TimeUnit.SECONDS) }
+                workers.shutdownNow()
+
+                val videos = results.distinctBy { it.id }
                 main.post {
-                    if (videos.isEmpty() || successes == 0) fail("영상 목록을 가져오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.")
-                    else done(videos)
+                    if (videos.isNotEmpty()) {
+                        done(videos)
+                    } else {
+                        val detail = errors.firstOrNull() ?: "RSS 응답에 표시 가능한 영상이 없습니다."
+                        fail("영상 목록을 가져오지 못했습니다. ($detail) 인터넷 연결을 확인하거나 잠시 후 다시 시도해 주세요.")
+                    }
                 }
             } catch (e: Exception) {
-                main.post { fail("영상 목록을 가져오지 못했습니다. 인터넷 연결을 확인해 주세요.") }
+                workers.shutdownNow()
+                main.post {
+                    fail("영상 목록 요청이 시간 초과되었거나 실패했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.")
+                }
             }
         }
     }
 
     private fun readFeed(channelId: String): List<Video> {
-        val connection = (URL("https://www.youtube.com/feeds/videos.xml?channel_id=$channelId").openConnection() as HttpURLConnection)
-        connection.connectTimeout = 10000
-        connection.readTimeout = 12000
-        connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 8.0) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+        val url = URL("https://www.youtube.com/feeds/videos.xml?channel_id=$channelId")
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8000
+            readTimeout = 10000
+            useCaches = true
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 8.0) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+            setRequestProperty("Accept", "application/atom+xml, application/xml, text/xml, */*")
+        }
+
         try {
-            if (connection.responseCode !in 200..299) error("RSS HTTP ${connection.responseCode}")
-            val parser = XmlPullParserFactory.newInstance().newPullParser()
-            parser.setInput(connection.inputStream, "UTF-8")
-            val videos = mutableListOf<Video>()
-            var event = parser.eventType
-            var id = ""; var title = ""; var thumbnail = ""
-            while (event != XmlPullParser.END_DOCUMENT) {
-                if (event == XmlPullParser.START_TAG) {
-                    when (parser.name) {
-                        "entry" -> { id = ""; title = ""; thumbnail = "" }
-                        "videoId" -> { parser.next(); id = parser.text.orEmpty() }
-                        "title" -> { parser.next(); title = parser.text.orEmpty() }
-                        "thumbnail" -> thumbnail = parser.getAttributeValue(null, "url").orEmpty()
-                    }
-                } else if (event == XmlPullParser.END_TAG && parser.name == "entry") {
-                    // 첫 화면은 한국어 제목이 확인되는 영상만 노출합니다.
-                    // 해외 영상/영어 제목이 섞이는 것을 보수적으로 차단합니다.
-                    val isKoreanTitle = title.any { it in '\uAC00'..'\uD7A3' }
-                    if (id.matches(Regex("[A-Za-z0-9_-]{11}") ) && isKoreanTitle) {
-                        if (thumbnail.isBlank()) thumbnail = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
-                        videos.add(Video(id, title, thumbnail))
-                    }
-                }
-                event = parser.next()
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+
+            val factory = XmlPullParserFactory.newInstance().apply {
+                isNamespaceAware = true
             }
-            return videos
-        } finally { connection.disconnect() }
+            val parser = factory.newPullParser()
+            connection.inputStream.use { input ->
+                parser.setInput(input, "UTF-8")
+                val videos = mutableListOf<Video>()
+                var inEntry = false
+                var id = ""
+                var title = ""
+                var thumbnail = ""
+
+                // XmlPullParser 구현에 따라 name에 prefix가 포함될 수 있어
+                // 항상 prefix를 제거하고 소문자로 비교합니다.
+                fun localTagName(): String =
+                    parser.name.orEmpty().substringAfter(':').lowercase()
+
+                fun attributeByLocalName(wanted: String): String {
+                    for (i in 0 until parser.attributeCount) {
+                        val attrName = parser.getAttributeName(i).orEmpty()
+                            .substringAfter(':').lowercase()
+                        if (attrName == wanted.lowercase()) {
+                            return parser.getAttributeValue(i).orEmpty()
+                        }
+                    }
+                    return ""
+                }
+
+                var event = parser.eventType
+                while (event != XmlPullParser.END_DOCUMENT) {
+                    if (event == XmlPullParser.START_TAG) {
+                        when (localTagName()) {
+                            "entry" -> {
+                                inEntry = true
+                                id = ""
+                                title = ""
+                                thumbnail = ""
+                            }
+                            "videoid" -> if (inEntry) id = parser.nextText().orEmpty().trim()
+                            "title" -> if (inEntry) title = parser.nextText().orEmpty().trim()
+                            "thumbnail" -> if (inEntry) {
+                                thumbnail = attributeByLocalName("url")
+                            }
+                        }
+                    } else if (event == XmlPullParser.END_TAG && localTagName() == "entry") {
+                        val isKoreanTitle = title.any { it in '\uAC00'..'\uD7A3' }
+                        if (id.matches(Regex("[A-Za-z0-9_-]{11}")) && isKoreanTitle) {
+                            if (thumbnail.isBlank()) thumbnail = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+                            videos.add(Video(id, title, thumbnail, channelId, channelTitle(channelId)))
+                        }
+                        inEntry = false
+                    }
+                    event = parser.next()
+                }
+                return videos
+            }
+        } finally {
+            connection.disconnect()
+        }
     }
 }

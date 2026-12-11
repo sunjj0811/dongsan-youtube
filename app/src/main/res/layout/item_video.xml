@@ -32,6 +32,14 @@
             android:layout_weight="1"
             android:layout_height="wrap_content" />
         <Button
+            android:id="@+id/subscribeButton"
+            android:text="구독"
+            android:textSize="13sp"
+            android:minWidth="64dp"
+            android:minHeight="48dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <Button
             android:id="@+id/favoriteButton"
             android:text="☆ 저장"
             android:textSize="14sp"
