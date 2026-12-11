@@ -11,7 +11,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
 
 class MainActivity : AppCompatActivity() {
-    private val api = YouTubeApi()
+    private val feed = PublicChannelFeed()
     private lateinit var adapter: VideoAdapter
     private lateinit var statusText: TextView
     private lateinit var progress: ProgressBar
@@ -54,18 +54,11 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<ImageButton>(R.id.searchButton).setOnClickListener { searchDialog() }
         findViewById<ImageButton>(R.id.settingsButton).setOnClickListener { displaySettingsDialog() }
+        findViewById<Button>(R.id.homeChip).text = "내 추천"
         findViewById<Button>(R.id.homeChip).setOnClickListener { showingFavorites = false; loadPopular() }
-        findViewById<Button>(R.id.shortsChip).setOnClickListener {
-            showNotice("쇼츠 피드는 아직 준비 중입니다. 현재 버전은 일반 영상 재생을 지원합니다.")
-        }
-        findViewById<Button>(R.id.subscriptionsChip).setOnClickListener {
-            openYouTubeInBrowser("https://www.youtube.com/feed/subscriptions")
-        }
         findViewById<Button>(R.id.savedChip).setOnClickListener { showFavorites() }
-        findViewById<Button>(R.id.accountChip).setOnClickListener {
-            openYouTubeLogin()
-        }
         findViewById<Button>(R.id.newsChip).setOnClickListener { searchVideos("한국 뉴스 오늘") }
+        findViewById<Button>(R.id.politicsChip).setOnClickListener { searchVideos("한국 정치 시사 국회 정책") }
         findViewById<Button>(R.id.musicChip).setOnClickListener { searchVideos("한국 인기 음악") }
         findViewById<Button>(R.id.cookingChip).setOnClickListener { searchVideos("한국 요리 레시피") }
         findViewById<Button>(R.id.travelChip).setOnClickListener { searchVideos("국내 여행 명소") }
@@ -164,14 +157,17 @@ class MainActivity : AppCompatActivity() {
         showingFavorites = false
         val topic = RecommendationStore.topTopic(this)
         showLoading(if (topic == null) "한국 인기 영상을 불러오는 중…" else "시청 취향에 맞는 영상을 찾는 중…")
-        api.popular(
+        feed.popular(
             { popular ->
                 if (topic == null) {
-                    val fresh = RecommendationStore.unseenVideos(this, popular)
-                    adapter.submit(if (fresh.isEmpty()) popular else fresh)
-                    showContentState(popular.size, "한국 인기 영상")
+                    val fresh = RecommendationStore.unseenVideos(this, popular).ifEmpty { popular }
+                    val priority = fresh.filter { RecommendationStore.isNewsOrPolitics(it.title) }
+                    val rest = fresh.filterNot { RecommendationStore.isNewsOrPolitics(it.title) }
+                    val ordered = (priority + rest).distinctBy { it.id }.take(30)
+                    adapter.submit(ordered)
+                    showContentState(ordered.size, if (priority.isNotEmpty()) "정치·뉴스 우선 추천" else "한국 영상 추천")
                 } else {
-                    api.search(RecommendationStore.queryFor(topic),
+                    feed.search(RecommendationStore.queryFor(topic),
                         { personalized ->
                             val freshPersonal = RecommendationStore.unseenVideos(this, personalized)
                             val freshPopular = RecommendationStore.unseenVideos(this, popular)
@@ -191,52 +187,10 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun openYouTubeLogin() {
-        val prefs = getSharedPreferences("browser_login", MODE_PRIVATE)
-        if (prefs.getBoolean("login_guide_shown", false)) {
-            openYouTubeInBrowser("https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F")
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("YouTube 계정 로그인")
-            .setMessage(
-                "처음 한 번만 Chrome에서 Google 계정으로 로그인해 주세요.\n\n" +
-                "로그인한 뒤에는 동산유튜브의 '구독' 버튼을 누르면 같은 Chrome에서 구독 목록이 열립니다.\n\n" +
-                "로그인 상태를 유지하려면 Chrome에서 로그아웃하거나 인터넷 사용 기록 및 쿠키를 삭제하지 마세요."
-            )
-            .setPositiveButton("Chrome에서 로그인") { _, _ ->
-                prefs.edit().putBoolean("login_guide_shown", true).apply()
-                openYouTubeInBrowser("https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F")
-            }
-            .setNegativeButton("나중에", null)
-            .show()
-    }
-
-    private fun openYouTubeInBrowser(url: String) {
-        val webIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).apply {
-            addCategory(Intent.CATEGORY_BROWSABLE)
-        }
-        try {
-            // Chrome을 우선 사용해 로그인 쿠키/세션이 같은 브라우저에 계속 남도록 합니다.
-            webIntent.setPackage("com.android.chrome")
-            startActivity(webIntent)
-        } catch (_: android.content.ActivityNotFoundException) {
-            try {
-                // Chrome이 없는 태블릿에서는 기본 브라우저로 열되 선택창은 띄우지 않습니다.
-                webIntent.setPackage(null)
-                startActivity(webIntent)
-            } catch (_: Exception) {
-                showNotice("인터넷 브라우저를 찾을 수 없습니다. Chrome 또는 다른 브라우저를 설치해 주세요.")
-            }
-        } catch (_: Exception) {
-            showNotice("YouTube 페이지를 열지 못했습니다. 인터넷 연결을 확인해 주세요.")
-        }
-    }
-
     private fun searchVideos(query: String) {
         showingFavorites = false
         showLoading("'$query' 영상 찾는 중…")
-        api.search(
+        feed.search(
             query,
             { videos ->
                 adapter.submit(videos)
@@ -456,6 +410,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.appTitle).setTextColor(if (highContrast) android.graphics.Color.BLACK else android.graphics.Color.rgb(220, 0, 35))
         statusText.setTextColor(primaryText)
         findViewById<TextView>(R.id.bottomNavigation).apply {
+            text = "로그인 없이 사용 · 시청 취향은 이 태블릿에만 저장됩니다"
             setTextColor(primaryText)
             setBackgroundColor(android.graphics.Color.WHITE)
         }
@@ -466,25 +421,27 @@ class MainActivity : AppCompatActivity() {
         if (currentManager !is GridLayoutManager || currentManager.spanCount != desiredSpanCount) {
             videoList.layoutManager = GridLayoutManager(this, desiredSpanCount)
         }
-        statusText.textSize = 12f * fontScale
+        statusText.textSize = 14f * fontScale
         retryButton.textSize = 14f * fontScale
         findViewById<TextView>(R.id.appTitle).textSize = 20f * fontScale
         findViewById<View>(R.id.appToolbar).minimumHeight = dp((56f * fontScale).toInt().coerceAtLeast(56))
         findViewById<View>(R.id.statusBar).minimumHeight = dp((42f * fontScale).toInt().coerceAtLeast(42))
         findViewById<View>(R.id.bottomNavigation).minimumHeight = dp((52f * fontScale).toInt().coerceAtLeast(52))
         findViewById<Button>(R.id.homeChip).textSize = 14f * fontScale
-        findViewById<Button>(R.id.shortsChip).textSize = 14f * fontScale
-        findViewById<Button>(R.id.subscriptionsChip).textSize = 14f * fontScale
         findViewById<Button>(R.id.savedChip).textSize = 14f * fontScale
-        findViewById<Button>(R.id.accountChip).textSize = 14f * fontScale
-        listOf(R.id.newsChip, R.id.musicChip, R.id.cookingChip, R.id.travelChip).forEach {
+        listOf(R.id.newsChip, R.id.politicsChip, R.id.musicChip, R.id.cookingChip, R.id.travelChip).forEach {
             findViewById<Button>(it).textSize = 14f * fontScale
         }
-        findViewById<TextView>(R.id.bottomNavigation).textSize = 13f * fontScale
+        findViewById<TextView>(R.id.bottomNavigation).textSize = 14f * fontScale
 
-        val buttonHeight = dp((40f * fontScale).toInt().coerceAtLeast(40))
-        listOf(R.id.homeChip, R.id.shortsChip, R.id.subscriptionsChip, R.id.savedChip, R.id.accountChip, R.id.newsChip, R.id.musicChip, R.id.cookingChip, R.id.travelChip).forEach { id ->
-            findViewById<Button>(id).minimumHeight = buttonHeight
+        val buttonHeight = dp((52f * fontScale).toInt().coerceAtLeast(52))
+        listOf(R.id.homeChip, R.id.savedChip, R.id.newsChip, R.id.politicsChip, R.id.musicChip, R.id.cookingChip, R.id.travelChip).forEach { id ->
+            findViewById<Button>(id).apply {
+                minimumHeight = buttonHeight
+                minHeight = buttonHeight
+                textSize = 16f * fontScale
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            }
         }
         retryButton.minimumHeight = dp((44f * fontScale).toInt().coerceAtLeast(44))
     }

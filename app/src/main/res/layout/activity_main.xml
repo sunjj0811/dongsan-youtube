@@ -12,14 +12,26 @@
         android:paddingEnd="8dp"
         android:background="#FFFFFF"
         android:layout_width="match_parent"
-        android:minHeight="56dp"
+        android:minHeight="60dp"
         android:layout_height="wrap_content">
+        <ImageView
+            android:id="@+id/brandIcon"
+            android:src="@drawable/dongsan_brand_icon"
+            android:contentDescription="동산유튜브 빨간 재생 아이콘"
+            android:scaleType="fitCenter"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginEnd="8dp" />
         <TextView
             android:id="@+id/appTitle"
-            android:text="▶ 동산유튜브"
-            android:textColor="#FF0033"
+            android:text="동산유튜브"
+            android:textColor="#D80024"
             android:textStyle="bold"
-            android:textSize="20sp"
+            android:textSize="21sp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:includeFontPadding="true"
+            android:gravity="center_vertical"
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_height="wrap_content" />
@@ -28,93 +40,116 @@
             android:src="@android:drawable/ic_menu_preferences"
             android:contentDescription="글자와 섬네일 크기 설정"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:layout_width="44dp"
-            android:layout_height="44dp" />
+            android:layout_width="48dp"
+            android:layout_height="48dp" />
         <ImageButton
             android:id="@+id/searchButton"
             android:src="@android:drawable/ic_menu_search"
             android:contentDescription="검색"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:layout_width="44dp"
-            android:layout_height="44dp" />
+            android:layout_width="48dp"
+            android:layout_height="48dp" />
     </LinearLayout>
 
     <HorizontalScrollView
-        android:fillViewport="true"
+        android:fillViewport="false"
         android:scrollbars="none"
         android:background="#FFFFFF"
         android:layout_width="match_parent"
-        android:layout_height="48dp">
+        android:layout_height="wrap_content"
+        android:minHeight="60dp">
         <LinearLayout
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
             android:layout_width="wrap_content"
-            android:layout_height="match_parent">
+            android:layout_height="wrap_content"
+            android:minHeight="60dp">
             <Button
                 android:id="@+id/homeChip"
                 android:text="추천"
                 android:minWidth="88dp"
-                android:minHeight="48dp"
+                android:minHeight="56dp"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp" />
-            <Button
-                android:id="@+id/shortsChip"
-                android:text="쇼츠"
-                android:minWidth="88dp"
-                android:minHeight="48dp"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp" />
-            <Button
-                android:id="@+id/subscriptionsChip"
-                android:text="구독"
-                android:minWidth="88dp"
-                android:minHeight="48dp"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp" />
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:includeFontPadding="true"
+                android:textSize="16sp"
+                android:textAllCaps="false" />
             <Button
                 android:id="@+id/savedChip"
                 android:text="보관함"
                 android:minWidth="100dp"
-                android:minHeight="48dp"
+                android:minHeight="56dp"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp" />
-            <Button
-                android:id="@+id/accountChip"
-                android:text="계정 연결"
-                android:minWidth="112dp"
-                android:minHeight="48dp"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp" />
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:includeFontPadding="true"
+                android:textSize="16sp"
+                android:textAllCaps="false" />
             <Button
                 android:id="@+id/newsChip"
                 android:text="뉴스"
                 android:minWidth="76dp"
-                android:minHeight="48dp"
+                android:minHeight="56dp"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp" />
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:includeFontPadding="true"
+                android:textSize="16sp"
+                android:textAllCaps="false" />
+            <Button
+                android:id="@+id/politicsChip"
+                android:text="정치"
+                android:minWidth="76dp"
+                android:minHeight="56dp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:includeFontPadding="true"
+                android:textSize="16sp"
+                android:textAllCaps="false" />
             <Button
                 android:id="@+id/musicChip"
                 android:text="음악"
                 android:minWidth="76dp"
-                android:minHeight="48dp"
+                android:minHeight="56dp"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp" />
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:includeFontPadding="true"
+                android:textSize="16sp"
+                android:textAllCaps="false" />
             <Button
                 android:id="@+id/cookingChip"
                 android:text="요리"
                 android:minWidth="76dp"
-                android:minHeight="48dp"
+                android:minHeight="56dp"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp" />
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:includeFontPadding="true"
+                android:textSize="16sp"
+                android:textAllCaps="false" />
             <Button
                 android:id="@+id/travelChip"
                 android:text="여행"
                 android:minWidth="76dp"
-                android:minHeight="48dp"
+                android:minHeight="56dp"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp" />
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:includeFontPadding="true"
+                android:textSize="16sp"
+                android:textAllCaps="false" />
         </LinearLayout>
     </HorizontalScrollView>
 
@@ -126,7 +161,9 @@
         android:paddingEnd="14dp"
         android:background="#F8F8F8"
         android:layout_width="match_parent"
-        android:minHeight="42dp"
+        android:minHeight="48dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
         android:layout_height="wrap_content">
         <ProgressBar
             android:id="@+id/loadingProgress"
@@ -138,7 +175,9 @@
             android:id="@+id/statusText"
             android:text="영상을 불러올 준비가 됐습니다."
             android:textColor="#666666"
-            android:textSize="12sp"
+            android:textSize="14sp"
+            android:includeFontPadding="true"
+            android:maxLines="3"
             android:paddingStart="8dp"
             android:layout_width="0dp"
             android:layout_weight="1"
@@ -162,13 +201,14 @@
 
     <TextView
         android:id="@+id/bottomNavigation"
-        android:text="⌂ 홈       ▶ 쇼츠       ▣ 구독       ▤ 보관함"
-        android:textSize="13sp"
+        android:text="로그인 없이 사용 · 시청 취향은 이 태블릿에만 저장됩니다"
+        android:textSize="14sp"
+        android:maxLines="2"
         android:textColor="#555555"
         android:gravity="center"
         android:background="#FFFFFF"
         android:layout_width="match_parent"
-        android:minHeight="52dp"
+        android:minHeight="56dp"
         android:layout_height="wrap_content"
         android:padding="8dp" />
 </LinearLayout>

@@ -9,12 +9,9 @@ android {
         applicationId = "kr.co.youtubelite"
         minSdk = 23
         targetSdk = 28
-        versionCode = 26
-        versionName = "1.15.0"
-        val youtubeApiKey = System.getenv("YOUTUBE_API_KEY") ?: "PUT_YOUTUBE_DATA_API_KEY_HERE"
-        buildConfigField("String", "YOUTUBE_API_KEY", "\"$youtubeApiKey\"")
+        versionCode = 32
+        versionName = "1.21.0"
     }
-    buildFeatures { buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

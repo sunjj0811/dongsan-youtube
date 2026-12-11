@@ -10,6 +10,8 @@ object RecommendationStore {
     private const val WATCHED = "watched_video_ids"
 
     private val topicWords = linkedMapOf(
+        "정치·시사" to listOf("정치", "국회", "대통령", "국회의원", "정당", "선거", "여야", "정책", "장관", "청문회", "의원", "탄핵", "정부", "시사", "토론"),
+        "뉴스" to listOf("뉴스", "속보", "오늘", "사건", "사고", "사회", "경제", "날씨", "브리핑", "현장", "단독", "기자"),
         "음악" to listOf("노래", "가수", "트로트", "가요", "발라드", "콘서트", "뮤직", "음악", "색소폰", "7080"),
         "요리" to listOf("요리", "레시피", "반찬", "김치", "찌개", "국", "만들기", "먹방", "맛집"),
         "여행" to listOf("여행", "관광", "명소", "바다", "산책", "기차", "드라이브", "풍경", "제주"),
@@ -52,6 +54,8 @@ object RecommendationStore {
     }
 
     fun queryFor(topic: String): String = when (topic) {
+        "정치·시사" -> "한국 정치 시사 국회 정책 토론"
+        "뉴스" -> "한국 뉴스 오늘 주요뉴스 사회 경제"
         "음악" -> "한국 인기 음악 트로트 가요"
         "요리" -> "한국 요리 레시피"
         "여행" -> "국내 여행 명소 풍경"
@@ -71,6 +75,9 @@ object RecommendationStore {
     fun reset(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
     }
+
+    fun isNewsOrPolitics(title: String): Boolean =
+        detectTopic(title) == "정치·시사" || detectTopic(title) == "뉴스"
 
     private fun detectTopic(title: String): String? {
         val normalized = title.lowercase()
