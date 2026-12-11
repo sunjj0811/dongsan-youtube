@@ -65,6 +65,8 @@ class MainActivity : AppCompatActivity() {
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     applyMobileViewport()
+                    // Persist YouTube/Google session cookies after navigation.
+                    CookieManager.getInstance().flush()
                 }
             }
         }
@@ -139,6 +141,24 @@ class MainActivity : AppCompatActivity() {
         webView.evaluateJavascript(js, null)
     }
 
+    override fun onPause() {
+        if (::webView.isInitialized) {
+            CookieManager.getInstance().flush()
+            webView.onPause()
+        }
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) webView.onResume()
+    }
+
+    override fun onStop() {
+        CookieManager.getInstance().flush()
+        super.onStop()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         if (::webView.isInitialized) webView.saveState(outState)
         super.onSaveInstanceState(outState)
@@ -152,6 +172,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         if (::webView.isInitialized) {
+            CookieManager.getInstance().flush()
             webView.stopLoading()
             webView.webChromeClient = null
             webView.webViewClient = WebViewClient()
