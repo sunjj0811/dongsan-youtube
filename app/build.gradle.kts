@@ -9,8 +9,8 @@ android {
         applicationId = "kr.co.youtubelite"
         minSdk = 23
         targetSdk = 28
-        versionCode = 37
-        versionName = "1.26.0"
+        versionCode = 39
+        versionName = "1.30.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
